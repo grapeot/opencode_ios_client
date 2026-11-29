@@ -22,6 +22,7 @@ enum L10n {
     enum Key: String, CaseIterable {
         case appChat
         case appClose
+        case imageExport
         case appDone
         case appLoading
         case appNoContent
@@ -547,6 +548,7 @@ enum L10n {
     nonisolated private static let en: [String: String] = [
         Key.appChat.rawValue: "Chat",
         Key.appClose.rawValue: "Close",
+        Key.imageExport.rawValue: "Export",
         Key.appDone.rawValue: "Done",
         Key.appLoading.rawValue: "Loading...",
         Key.appNoContent.rawValue: "No content",
@@ -1069,6 +1071,7 @@ enum L10n {
     nonisolated private static let zh: [String: String] = [
         Key.appChat.rawValue: "聊天",
         Key.appClose.rawValue: "关闭",
+        Key.imageExport.rawValue: "导出",
         Key.appDone.rawValue: "完成",
         Key.appLoading.rawValue: "加载中...",
         Key.appNoContent.rawValue: "暂无内容",

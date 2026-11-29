@@ -264,14 +264,7 @@ struct ToolPartView: View {
                         .navigationTitle(imageDisplayName)
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar {
-                            ToolbarItem(placement: .primaryAction) {
-                                ShareLink(
-                                    item: Image(uiImage: img),
-                                    preview: SharePreview(imageDisplayName, image: Image(uiImage: img))
-                                ) {
-                                    Image(systemName: "square.and.arrow.up")
-                                }
-                            }
+                            ImageExportToolbarItem(image: img, title: imageDisplayName)
                             ToolbarItem(placement: .cancellationAction) {
                                 Button(L10n.t(.appClose)) {
                                     showImageSheet = false

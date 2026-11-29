@@ -201,14 +201,7 @@ private struct WorkspaceMarkdownImageView: View {
                         .navigationTitle(imageDisplayName)
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar {
-                            ToolbarItem(placement: .primaryAction) {
-                                ShareLink(
-                                    item: Image(uiImage: uiImage),
-                                    preview: SharePreview(imageDisplayName, image: Image(uiImage: uiImage))
-                                ) {
-                                    Image(systemName: "square.and.arrow.up")
-                                }
-                            }
+                            ImageExportToolbarItem(image: uiImage, title: imageDisplayName)
                             ToolbarItem(placement: .cancellationAction) {
                                 Button(L10n.t(.appClose)) {
                                     showImageSheet = false
