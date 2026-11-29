@@ -17,6 +17,30 @@ enum ImageFileUtils {
     }
 }
 
+struct ImageExportToolbarItem: ToolbarContent {
+    let image: UIImage
+    let title: String
+
+    private var placement: ToolbarItemPlacement {
+        #if os(iOS) && canImport(SwiftUI, _version: 8.0.85.29)
+        if #available(iOS 27.0, *) { return .topBarPinnedTrailing }
+        #endif
+        return .primaryAction
+    }
+
+    var body: some ToolbarContent {
+        ToolbarItem(placement: placement) {
+            ShareLink(
+                item: Image(uiImage: image),
+                preview: SharePreview(title, image: Image(uiImage: image))
+            ) {
+                Label(L10n.t(.imageExport), systemImage: "square.and.arrow.up")
+            }
+            .accessibilityIdentifier("image-preview-export")
+        }
+    }
+}
+
 /// Markdown file preview modes. `native` is the default MarkdownUI renderer;
 /// `web` is the WKWebView renderer for HTML-in-MD / cards / inline SVG; `source`
 /// is the raw markdown text.
@@ -93,14 +117,7 @@ struct FileContentView: View {
             }
         }
         if let imageData, let uiImage = UIImage(data: imageData) {
-            ToolbarItem(placement: .primaryAction) {
-                ShareLink(
-                    item: Image(uiImage: uiImage),
-                    preview: SharePreview(fileName, image: Image(uiImage: uiImage))
-                ) {
-                    Image(systemName: "square.and.arrow.up")
-                }
-            }
+            ImageExportToolbarItem(image: uiImage, title: fileName)
         }
         if isMarkdown {
             ToolbarItem(placement: .primaryAction) {
