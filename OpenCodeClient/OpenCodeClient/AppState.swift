@@ -725,7 +725,7 @@ final class AppState {
 
     func sessionTree(archived: Bool) -> [SessionNode] {
         Self.prioritizeAttention(
-            Self.buildSessionTree(from: filteredSessions(archived: archived)),
+            Self.buildSessionTree(from: filteredSessions(archived: archived), promoteOrphans: archived),
             attentionCounts: sessionAttentionCounts,
             descendantBusyCounts: sessionDescendantBusyCounts
         )
@@ -1429,8 +1429,7 @@ final class AppState {
         max(current, pageSize) + max(pageSize, 1)
     }
 
-    nonisolated static func buildSessionTree(from sessions: [Session]) -> [SessionNode] {
-        let sessionIDs = Set(sessions.map(\.id))
+    nonisolated static func buildSessionTree(from sessions: [Session], promoteOrphans: Bool = true) -> [SessionNode] {
         let childrenMap = Dictionary(grouping: sessions, by: \.parentID)
 
         func buildNodes(parentID: String?) -> [SessionNode] {
@@ -1442,6 +1441,13 @@ final class AppState {
         }
 
         var roots = buildNodes(parentID: nil)
+
+        // A partial active page or an SSE upsert may contain a child before
+        // its parent. Keep the row in session state, but only show it once
+        // it can attach to a real active root. The archive still needs to
+        // show independently archived children under active parents.
+        guard promoteOrphans else { return roots }
+        let sessionIDs = Set(sessions.map(\.id))
 
         let orphans = sessions
             .filter { session in
