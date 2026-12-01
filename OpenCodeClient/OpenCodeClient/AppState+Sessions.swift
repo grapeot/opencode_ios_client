@@ -652,10 +652,8 @@ extension AppState {
     func selectFirstAvailableSessionIfNeeded() {
         guard currentSessionID == nil else { return }
         let missing = sessionScope.confirmedMissingSessionIDs
-        let visibleRoot = sessions.first { $0.parentID == nil && !$0.isArchived && !missing.contains($0.id) }
-        let archived = sessions.first { $0.isArchived && !missing.contains($0.id) }
-        guard let first = visibleRoot ?? archived else { return }
-        currentSessionID = first.id
+        currentSessionID = Self.automaticSessionSelection(from: sessions.filter { !missing.contains($0.id) })
+        guard currentSessionID != nil else { return }
         applySavedModelForCurrentSession()
     }
 

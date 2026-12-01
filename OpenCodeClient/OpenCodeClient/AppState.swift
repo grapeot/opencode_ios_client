@@ -731,6 +731,25 @@ final class AppState {
         )
     }
 
+    /// Detached active subtrees stay reachable without crowding the main list.
+    func activeSessionSections() -> (roots: [SessionNode], detached: [SessionNode]) {
+        let nodes = Self.prioritizeAttention(
+            Self.buildSessionTree(from: filteredSessions(archived: false)),
+            attentionCounts: sessionAttentionCounts,
+            descendantBusyCounts: sessionDescendantBusyCounts
+        )
+        return (nodes.filter { $0.session.parentID == nil }, nodes.filter { $0.session.parentID != nil })
+    }
+
+    nonisolated static func sessionPath(to id: String?, in nodes: [SessionNode]) -> [String]? {
+        guard let id else { return nil }
+        for node in nodes {
+            if node.id == id { return [node.id] }
+            if let path = sessionPath(to: id, in: node.children) { return [node.id] + path }
+        }
+        return nil
+    }
+
     var attentionSessionIDs: [String] {
         pendingPermissions.map(\.sessionID) + pendingQuestions.map(\.sessionID)
     }
@@ -1416,10 +1435,13 @@ final class AppState {
         remainingSessions: [Session]
     ) -> String? {
         guard currentSessionID == deletedSessionID else { return currentSessionID }
-        return remainingSessions
-            .sorted { $0.time.updated > $1.time.updated }
-            .first?
-            .id
+        return automaticSessionSelection(from: remainingSessions.sorted { $0.time.updated > $1.time.updated })
+    }
+
+    nonisolated static func automaticSessionSelection(from ordered: [Session]) -> String? {
+        if let root = ordered.first(where: { !$0.isArchived && $0.parentID == nil }) { return root.id }
+        let archivedIDs = Set(ordered.lazy.filter(\.isArchived).map(\.id))
+        return ordered.first { row in row.isArchived && !(row.parentID.map(archivedIDs.contains) ?? false) }?.id
     }
 
     nonisolated static func nextSessionFetchLimit(

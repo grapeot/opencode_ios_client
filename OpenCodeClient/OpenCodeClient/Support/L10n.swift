@@ -465,6 +465,7 @@ enum L10n {
         case sessionsStatusSubagentsRunningMany
         case sessionsActive
         case sessionsArchived
+        case sessionsDetachedSubagents
         case sessionsArchive
         case sessionsBatchSelect
         case sessionsBatchSelected
@@ -987,6 +988,7 @@ enum L10n {
         Key.sessionsStatusSubagentsRunningMany.rawValue: "%d subagents running",
         Key.sessionsActive.rawValue: "Active",
         Key.sessionsArchived.rawValue: "Archived",
+        Key.sessionsDetachedSubagents.rawValue: "Subagents without a visible parent",
         Key.sessionsArchive.rawValue: "Archive",
         Key.sessionsBatchSelect.rawValue: "Select",
         Key.sessionsBatchSelected.rawValue: "%d Selected",
@@ -1513,6 +1515,7 @@ enum L10n {
         Key.sessionsStatusSubagentsRunningMany.rawValue: "%d 个子代理运行中",
         Key.sessionsActive.rawValue: "活跃",
         Key.sessionsArchived.rawValue: "已归档",
+        Key.sessionsDetachedSubagents.rawValue: "父会话未显示的子会话",
         Key.sessionsArchive.rawValue: "归档",
         Key.sessionsBatchSelect.rawValue: "选择",
         Key.sessionsBatchSelected.rawValue: "已选 %d 项",
