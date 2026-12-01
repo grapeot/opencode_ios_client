@@ -42,6 +42,37 @@ struct SessionListArchiveFilterTests {
 
     // MARK: Active list
 
+    @Test @MainActor func childrenWaitForTheirActiveAncestry() async {
+        let root = Self.session("root", updated: 20, archived: 0)
+        let child = Self.session("child", parent: root.id, updated: 30)
+        let grandchild = Self.session("grandchild", parent: child.id, updated: 40)
+        let other = Self.session("other-root", updated: 10)
+        let (_, state) = await Self.filteredState(active: [grandchild, child, other])
+
+        #expect(state.sessionTree(archived: false).map(\.session.id) == [other.id])
+        #expect(state.currentSessionID == other.id)
+        #expect(state.sessions.contains { $0.id == child.id })
+        let detached = state.activeSessionSections().detached
+        #expect(detached.map(\.id) == [child.id])
+        #expect(AppState.sessionPath(to: grandchild.id, in: detached) == [child.id, grandchild.id])
+        #expect(AppState.nextSessionIDAfterDeleting(deletedSessionID: "deleted", currentSessionID: "deleted",
+                                                   remainingSessions: [grandchild, child, other]) == other.id)
+
+        state.upsertSession(root)
+        let restored = state.sessionTree(archived: false).first { $0.session.id == root.id }
+        #expect(restored?.children.map(\.session.id) == [child.id])
+        #expect(restored?.children.first?.children.map(\.session.id) == [grandchild.id])
+        #expect(state.activeSessionSections().detached.isEmpty)
+
+        let archivedParent = Self.session(root.id, updated: 20, archived: 50)
+        let independentlyArchived = Self.session("archived-child", parent: other.id, updated: 5, archived: 60)
+        state.upsertSession(archivedParent)
+        state.upsertSession(independentlyArchived)
+        #expect(state.sessionTree(archived: false).map(\.session.id) == [other.id])
+        #expect(state.activeSessionSections().detached.map(\.id) == [child.id])
+        #expect(Set(state.sessionTree(archived: true).map(\.session.id)) == [root.id, independentlyArchived.id])
+    }
+
     @Test @MainActor func activeListLoadsOnePageAndPagesIncrementally() async {
         let api = MockAPIClient()
         await api.setActiveSessionPages([

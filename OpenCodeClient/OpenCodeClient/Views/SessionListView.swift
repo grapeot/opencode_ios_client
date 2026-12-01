@@ -10,6 +10,7 @@ struct SessionListView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var activeExpanded = true
     @State private var archivedExpanded = false
+    @State private var detachedExpanded = false
     @State private var mutatingSessionID: String?
     @State private var actionError: String?
     @State private var showCreateDisabledAlert = false
@@ -18,10 +19,6 @@ struct SessionListView: View {
     private var isSelecting: Bool { archiveSelection.scope == state.sessionArchiveScope }
     private var headerActionWidth: CGFloat { state.canCreateSession ? 88 : 108 }
 
-    private var activeNodes: [SessionNode] {
-        state.sessionTree(archived: false)
-    }
-
     private var archivedNodes: [SessionNode] {
         state.sessionTree(archived: true)
     }
@@ -29,7 +26,8 @@ struct SessionListView: View {
     var body: some View {
         let presentations = state.sessionIndicatorPresentations
         // One tree derivation per render; the archived tree only when it can show.
-        let activeNodes = self.activeNodes
+        let (activeNodes, detachedNodes) = state.activeSessionSections()
+        let detachedSelection = AppState.sessionPath(to: state.currentSessionID, in: detachedNodes)
         let archivedNodes = archivedExpanded || activeNodes.isEmpty ? self.archivedNodes : []
         VStack(spacing: 0) {
             HStack {
@@ -51,7 +49,7 @@ struct SessionListView: View {
 
                 HStack(spacing: 8) {
                     if !isSelecting {
-                        SessionArchiveSelectButton(disabled: !state.isConnected || activeNodes.isEmpty || mutatingSessionID != nil) {
+                        SessionArchiveSelectButton(disabled: !state.isConnected || (activeNodes.isEmpty && detachedNodes.isEmpty) || mutatingSessionID != nil) {
                             activeExpanded = true
                             archiveSelection.begin(in: state.sessionArchiveScope)
                         }
@@ -84,7 +82,7 @@ struct SessionListView: View {
             .padding(.bottom, DesignSpacing.md)
 
             Group {
-                if activeNodes.isEmpty && archivedNodes.isEmpty && !state.mayHaveUnloadedArchivedSessions {
+                if activeNodes.isEmpty && detachedNodes.isEmpty && archivedNodes.isEmpty && !state.mayHaveUnloadedArchivedSessions {
                     ContentUnavailableView(
                         L10n.t(.sessionsEmptyTitle),
                         systemImage: "bubble.left.and.text.bubble.right",
@@ -98,6 +96,15 @@ struct SessionListView: View {
 
                         if activeExpanded || isSelecting {
                             sessionNodes(activeNodes, archived: false, presentations: presentations)
+                        }
+
+                        if !detachedNodes.isEmpty {
+                            SessionSectionHeader(title: L10n.t(.sessionsDetachedSubagents), isExpanded: detachedExpanded) {
+                                detachedExpanded.toggle()
+                            }
+                            if detachedExpanded {
+                                sessionNodes(detachedNodes, archived: false, depth: 1, presentations: presentations)
+                            }
                         }
 
                         if !isSelecting {
@@ -133,6 +140,11 @@ struct SessionListView: View {
         }
         .modifier(SessionArchiveSuccessOverlay(selection: archiveSelection))
         .interactiveDismissDisabled(archiveSelection.isRunning)
+        .onChange(of: detachedSelection, initial: true) { _, path in
+            guard let path else { return }
+            detachedExpanded = true
+            state.expandedSessionIDs.formUnion(path.dropLast())
+        }
         .onChange(of: state.sessionArchiveScope) { archiveSelection.scopeChanged() }
         .onChange(of: archivedExpanded) { _, expanded in
             if expanded { Task { await state.loadArchivedSessions() } }

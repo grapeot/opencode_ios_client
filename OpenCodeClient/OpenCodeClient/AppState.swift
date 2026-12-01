@@ -725,10 +725,29 @@ final class AppState {
 
     func sessionTree(archived: Bool) -> [SessionNode] {
         Self.prioritizeAttention(
-            Self.buildSessionTree(from: filteredSessions(archived: archived)),
+            Self.buildSessionTree(from: filteredSessions(archived: archived), promoteOrphans: archived),
             attentionCounts: sessionAttentionCounts,
             descendantBusyCounts: sessionDescendantBusyCounts
         )
+    }
+
+    /// Detached active subtrees stay reachable without crowding the main list.
+    func activeSessionSections() -> (roots: [SessionNode], detached: [SessionNode]) {
+        let nodes = Self.prioritizeAttention(
+            Self.buildSessionTree(from: filteredSessions(archived: false)),
+            attentionCounts: sessionAttentionCounts,
+            descendantBusyCounts: sessionDescendantBusyCounts
+        )
+        return (nodes.filter { $0.session.parentID == nil }, nodes.filter { $0.session.parentID != nil })
+    }
+
+    nonisolated static func sessionPath(to id: String?, in nodes: [SessionNode]) -> [String]? {
+        guard let id else { return nil }
+        for node in nodes {
+            if node.id == id { return [node.id] }
+            if let path = sessionPath(to: id, in: node.children) { return [node.id] + path }
+        }
+        return nil
     }
 
     var attentionSessionIDs: [String] {
@@ -1416,10 +1435,13 @@ final class AppState {
         remainingSessions: [Session]
     ) -> String? {
         guard currentSessionID == deletedSessionID else { return currentSessionID }
-        return remainingSessions
-            .sorted { $0.time.updated > $1.time.updated }
-            .first?
-            .id
+        return automaticSessionSelection(from: remainingSessions.sorted { $0.time.updated > $1.time.updated })
+    }
+
+    nonisolated static func automaticSessionSelection(from ordered: [Session]) -> String? {
+        if let root = ordered.first(where: { !$0.isArchived && $0.parentID == nil }) { return root.id }
+        let archivedIDs = Set(ordered.lazy.filter(\.isArchived).map(\.id))
+        return ordered.first { row in row.isArchived && !(row.parentID.map(archivedIDs.contains) ?? false) }?.id
     }
 
     nonisolated static func nextSessionFetchLimit(
@@ -1429,8 +1451,7 @@ final class AppState {
         max(current, pageSize) + max(pageSize, 1)
     }
 
-    nonisolated static func buildSessionTree(from sessions: [Session]) -> [SessionNode] {
-        let sessionIDs = Set(sessions.map(\.id))
+    nonisolated static func buildSessionTree(from sessions: [Session], promoteOrphans: Bool = true) -> [SessionNode] {
         let childrenMap = Dictionary(grouping: sessions, by: \.parentID)
 
         func buildNodes(parentID: String?) -> [SessionNode] {
@@ -1442,6 +1463,13 @@ final class AppState {
         }
 
         var roots = buildNodes(parentID: nil)
+
+        // A partial active page or an SSE upsert may contain a child before
+        // its parent. Keep the row in session state, but only show it once
+        // it can attach to a real active root. The archive still needs to
+        // show independently archived children under active parents.
+        guard promoteOrphans else { return roots }
+        let sessionIDs = Set(sessions.map(\.id))
 
         let orphans = sessions
             .filter { session in

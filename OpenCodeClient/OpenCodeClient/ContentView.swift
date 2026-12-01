@@ -687,6 +687,7 @@ private struct TabletSessionsColumn: View {
     var onCollapse: (() -> Void)? = nil
     @State private var activeExpanded = true
     @State private var archivedExpanded = false
+    @State private var detachedExpanded = false
     @State private var mutatingSessionID: String?
     @State private var actionError: String?
     @State private var showCreateDisabledAlert = false
@@ -695,10 +696,6 @@ private struct TabletSessionsColumn: View {
     private var isSelecting: Bool { archiveSelection.scope == state.sessionArchiveScope }
     private var showsAlignedHeader: Bool { usesAlignedHeader && !showSettings && !isSelecting }
 
-    private var activeNodes: [SessionNode] {
-        state.sessionTree(archived: false)
-    }
-
     private var archivedNodes: [SessionNode] {
         state.sessionTree(archived: true)
     }
@@ -706,24 +703,31 @@ private struct TabletSessionsColumn: View {
     var body: some View {
         let presentations = state.sessionIndicatorPresentations
         // One tree derivation per render; the archived tree only when it can show.
-        let activeNodes = self.activeNodes
+        let (activeNodes, detachedNodes) = state.activeSessionSections()
+        let detachedSelection = AppState.sessionPath(to: state.currentSessionID, in: detachedNodes)
         let archivedNodes = archivedExpanded || activeNodes.isEmpty ? self.archivedNodes : []
         VStack(spacing: 0) {
             if showsAlignedHeader { alignedHeader }
-            sessionsNavigation(presentations: presentations, activeNodes: activeNodes, archivedNodes: archivedNodes)
+            sessionsNavigation(presentations: presentations, activeNodes: activeNodes, detachedNodes: detachedNodes, archivedNodes: archivedNodes)
+        }
+        .onChange(of: detachedSelection, initial: true) { _, path in
+            guard let path else { return }
+            detachedExpanded = true
+            state.expandedSessionIDs.formUnion(path.dropLast())
         }
     }
 
     private func sessionsNavigation(
         presentations: [String: SessionIndicatorPresentation],
         activeNodes: [SessionNode],
+        detachedNodes: [SessionNode],
         archivedNodes: [SessionNode]
     ) -> some View {
         NavigationStack {
             Group {
                 if showSettings {
                     SettingsTabView(state: state, isCarModeEnabled: $carModeEnabled)
-                } else if activeNodes.isEmpty && archivedNodes.isEmpty && !state.mayHaveUnloadedArchivedSessions {
+                } else if activeNodes.isEmpty && detachedNodes.isEmpty && archivedNodes.isEmpty && !state.mayHaveUnloadedArchivedSessions {
                     ContentUnavailableView(
                         L10n.t(.sessionsEmptyTitle),
                         systemImage: "bubble.left.and.text.bubble.right",
@@ -735,7 +739,7 @@ private struct TabletSessionsColumn: View {
                             title: L10n.t(.sessionsActive), isExpanded: activeExpanded, canToggle: !isSelecting,
                             onToggle: { activeExpanded.toggle() },
                             archiveAccessory: isSelecting ? nil : SessionArchiveSelectButton(
-                                disabled: !state.isConnected || activeNodes.isEmpty || mutatingSessionID != nil
+                                 disabled: !state.isConnected || (activeNodes.isEmpty && detachedNodes.isEmpty) || mutatingSessionID != nil
                             ) {
                                 activeExpanded = true
                                 archiveSelection.begin(in: state.sessionArchiveScope)
@@ -744,6 +748,15 @@ private struct TabletSessionsColumn: View {
 
                         if activeExpanded || isSelecting {
                             sessionNodes(activeNodes, archived: false, presentations: presentations)
+                        }
+
+                        if !detachedNodes.isEmpty {
+                            SessionSectionHeader(title: L10n.t(.sessionsDetachedSubagents), isExpanded: detachedExpanded) {
+                                detachedExpanded.toggle()
+                            }
+                            if detachedExpanded {
+                                sessionNodes(detachedNodes, archived: false, depth: 1, presentations: presentations)
+                            }
                         }
 
                         if !isSelecting {
