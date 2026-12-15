@@ -1,0 +1,57 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "NSLocalNetworkUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenCode Remote needs local network access to connect to your OpenCode server on the same network."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenCode Remote 需要访问本地网络，才能连接同一网络中的 OpenCode 服务器。"
+          }
+        }
+      }
+    },
+    "NSMicrophoneUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenCode Remote uses the microphone for voice input, which is transcribed into your message, and for live voice conversations you start. A live conversation continues when you switch apps or lock the screen, until you end it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenCode Remote 使用麦克风进行语音输入，并将语音转成消息文字；也用于你主动开始的实时语音对话。实时对话在切换应用或锁屏后会继续，直到你结束。"
+          }
+        }
+      }
+    },
+    "NSPhotoLibraryAddUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save images from OpenCode file previews and tool results to your photo library."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用于将 OpenCode 文件预览和工具结果中的图片保存到你的照片图库。"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}
