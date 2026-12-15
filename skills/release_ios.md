@@ -15,4 +15,8 @@
 3. 本地导出 IPA 后，用 `unzip -Z1` 列出包内条目。列包失败，或出现 `Payload/OpenCodeClient.app/Watch/` 开头的条目，都要停下来；使用管道时也要检查列包命令的退出状态。再按通用 skill 核对 bundle ID、版本、build number、最低系统版本及分发签名。若导出报 `No Accounts`，在 Xcode → Settings → Accounts 恢复有分发权限的账号后重试。
 4. 当前发布获得上传授权后，用同一份已核验的归档上传；本地导出和上传选项均设置 `manageAppVersionAndBuildNumber=false`，保持 build number 一致。报告 Apple 接收、处理完成或提交审核的实际状态。
 
+## 收尾
+
+上传完成后，把 `.xcarchive` 和导出的 IPA 移到主 checkout 的 `.occlient/`（崩溃符号化要用），再关闭 Xcode 中的临时工程并移除临时工作树。留在原处的旧工作树会被 Xcode 当作最近项目重新打开，编译出过期代码。
+
 **已验证**：源提交 `5538f7e` 使用 Xcode 27.1 生成 iOS-only 的 `1.0 (35)`。本地导出确认 IPA 不含 Watch，App Store Connect 接收后开始处理。
