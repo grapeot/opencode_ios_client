@@ -26,6 +26,7 @@
 | `localization/` | en/zh-Hans 双语本地化 | `research.md` | Settings 已有 en/zh；research 文档偏旧 |
 | `focus_voice_input/` | 大屏专注布局与语音优先、系统粘贴 | `design.md` | 实现及模拟器验收；设备本地设置 |
 | `agent_catalog_validation/` | Agent 目录校验与删除失败可见 | `notes.md` | shipped；选中 agent 对照当前 server `/agent`，delete 非 2xx 带状态码与 body |
+| `ambient_details/` | Ambient Details 的用量与费用显示 | `design.md` | 已实现 |
 | `watch_ambient/` | Watch 直连 Live，工具经手机执行 | `prd.md` / `rfc.md` | **Experimental**；回答中或第二轮仍可断开，后台持续使用未验收（PR #223） |
 
 ## archive/ — 一次性工作记录与冻结决策（只进不改）
