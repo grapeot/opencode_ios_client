@@ -4,6 +4,16 @@
 
 ## 当前状态
 
+### 批量归档性能（2026-12-14，分支 `fix/bulk-archive-performance`）
+
+起因：iPhone 上一次归档 829 个 session（30 个根，其余是 sub-agent）时明显卡顿。旧实现逐个串行 `children` + `PATCH`，每成功一个就改写一次 `sessions`。
+
+- [x] 按层归档，同层最多 4 个并发，子先于父；原有的 404 复核、未加载子会话拦截、失败时保留父节点均保留。
+- [x] 批量归档期间，PATCH 结果与 `session.updated` 先进缓冲，每 300 ms 合并写一次列表。打开、发送、刷新 session 前先落盘缓冲；换 host 丢弃，换项目只更新已显示的行。
+- [x] `SessionStore.currentSession` 单独存储，聊天页不再因其它行变化而重算消息分组。
+- [x] 归档栏显示已处理数与总数。
+- [ ] 其它客户端发起的大批量归档不走缓冲，SSE 仍逐条更新。
+
 ### Session 列表找回恢复过的会话（2026-11-27，分支 `fix/session-list-restored-sessions`，PR #233/#234 后续）
 
 起因（Android PR #146 独立 review 发现，两端共有）：恢复归档写 `archived = -1`，server 原样存入 `time_archived`（PATCH 只接受数字，projector `.set(sessionRow)` 跳过 undefined 字段，没有清空的写法），而 `/experimental/session` 的未归档过滤是 `time_archived IS NULL`；客户端 `isArchived` 只认 `> 0`。结果恢复过的会话（含历史上恢复的）在过滤路径下活跃区、归档区都看不到，只有当前选中的还在。

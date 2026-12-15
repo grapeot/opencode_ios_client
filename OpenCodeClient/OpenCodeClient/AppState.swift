@@ -576,6 +576,9 @@ final class AppState {
     /// next `loadMessages` (revert truncates history beyond window visibility).
     var revertResetPendingSessionIDs: Set<String> = []
 
+    /// Non-nil while an archive batch runs; see `applySessionUpdate`.
+    @ObservationIgnored var sessionUpdateBuffer: SessionUpdateBuffer?
+
     var sessions: [Session] { get { sessionStore.sessions } set { sessionStore.sessions = newValue } }
     var sortedSessions: [Session] {
         sessions
@@ -1714,10 +1717,8 @@ final class AppState {
             }
     }
 
-    var currentSession: Session? {
-        guard let id = currentSessionID else { return nil }
-        return sessions.first { $0.id == id }
-    }
+    /// Observes only the selected row, not the whole `sessions` array.
+    var currentSession: Session? { sessionStore.currentSession }
 
     var currentSessionStatus: SessionStatus? {
         guard let id = currentSessionID else { return nil }

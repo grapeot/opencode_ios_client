@@ -544,12 +544,115 @@ struct ArchivedSessionTests {
         #expect(result.archived == ["done", "other"])
         #expect(result.remaining == 2)
         #expect(state.currentSessionID == "other")
-        #expect(await client.updateSessionArchivedCalls.map(\.0) == ["failed", "done", "other"])
+        #expect(Set(await client.updateSessionArchivedCalls.map(\.0)) == ["failed", "done", "other"])
 
         await client.setArchiveFailureIDs([])
         let retry = await state.archiveSessions(.init(sessions: state.sessions, selected: roots.subtracting(result.archived)), in: scope)
         #expect(retry.archived == ["failed", "parent"])
         #expect(retry.remaining == 0)
+    }
+
+    @Test @MainActor func archiveWavesPutEveryRowAfterItsDescendants() {
+        let sessions = [
+            makeSession(id: "root", archived: nil),
+            makeSession(id: "leaf", parentID: "root", archived: nil),
+            makeSession(id: "archived-middle", parentID: "root", archived: 123),
+            makeSession(id: "deep", parentID: "archived-middle", archived: nil),
+            makeSession(id: "alone", archived: nil),
+        ]
+        let waves = SessionArchivePlan(sessions: sessions, selected: ["root", "alone"]).waves
+        #expect(waves.map(Set.init) == [["leaf", "deep", "alone"], ["root"]])
+    }
+
+    @Test @MainActor func bulkArchiveRunsSiblingsConcurrentlyAndCoalescesListUpdates() async {
+        let client = MockAPIClient()
+        let gauge = ArchiveConcurrencyGauge()
+        await client.setOnArchiveChildren {
+            await gauge.enter()
+            try? await Task.sleep(for: .milliseconds(5))
+            await gauge.leave()
+        }
+        let state = makeIsolatedAppState(apiClient: client, sseClient: MockSSEClient())
+        state.isConnected = true
+        state.sessions = [makeSession(id: "root", archived: nil), makeSession(id: "other", archived: nil)]
+            + (0..<60).map { makeSession(id: "child-\($0)", parentID: "root", archived: nil) }
+        state.currentSessionID = "other"
+        let counter = ArchiveChangeCounter()
+        counter.observe { _ = state.sessions }
+        let current = ArchiveChangeCounter()
+        current.observe { _ = state.currentSession }
+        var progress: [Int] = []
+
+        let result = await state.archiveSessions(.init(sessions: state.sessions, selected: ["root"]),
+                                                 in: state.sessionArchiveScope) { progress.append($0) }
+
+        #expect(result.archived.count == 61)
+        #expect(result.remaining == 0)
+        #expect(progress.last == 61)
+        #expect(await client.updateSessionArchivedCalls.last?.0 == "root")
+        let peak = await gauge.peak
+        #expect(peak > 1 && peak <= AppState.archiveConcurrency)
+        #expect(state.filteredSessions(archived: false).map(\.id) == ["other"])
+        #expect(counter.count < 30)
+        #expect(current.count == 0)
+        #expect(state.sessionUpdateBuffer == nil)
+    }
+
+    @Test @MainActor func batchBufferYieldsToDirectWritesAndDeletions() {
+        let state = makeIsolatedAppState(apiClient: MockAPIClient(), sseClient: MockSSEClient())
+        state.sessions = ["restored", "deleted", "plain"].map { makeSession(id: $0, archived: nil) }
+        let scope = state.sessionArchiveScope
+        state.beginBufferingSessionUpdates(in: scope)
+        for id in ["restored", "deleted", "plain"] { state.applySessionUpdate(makeSession(id: id, archived: 5)) }
+        #expect(state.filteredSessions(archived: true).isEmpty)
+        state.upsertSession(makeSession(id: "restored", archived: -1))
+        state.noteConfirmedMissingSession("deleted", hostProfileID: state.currentHostProfileID, clearSelection: false)
+        state.endBufferingSessionUpdates(in: scope)
+        #expect(state.sessions.map(\.id) == ["restored", "plain"])
+        #expect(state.filteredSessions(archived: true).map(\.id) == ["plain"])
+    }
+
+    @Test @MainActor func openingASessionKeepsItsBufferedArchive() async {
+        let state = makeIsolatedAppState(apiClient: MockAPIClient(), sseClient: MockSSEClient())
+        state.sessions = [makeSession(id: "row", archived: nil)]
+        state.currentSessionID = "row"
+        let scope = state.sessionArchiveScope
+        state.beginBufferingSessionUpdates(in: scope)
+        state.applySessionUpdate(makeSession(id: "row", archived: 5))
+        // Writing the stale row back unchanged must not drop the newer one.
+        state.upsertSession(makeSession(id: "row", archived: nil))
+        #expect(state.bufferedSessionUpdates.map(\.id) == ["row"])
+        await state.openReferencedSession(sessionID: "row")
+        #expect(state.currentSession?.isArchived == true)
+        state.endBufferingSessionUpdates(in: scope)
+        #expect(state.sessions.first?.isArchived == true)
+    }
+
+    @Test @MainActor func endingAnOldBatchLeavesANewerBatchBuffered() {
+        let state = makeIsolatedAppState(apiClient: MockAPIClient(), sseClient: MockSSEClient())
+        let current = state.sessionArchiveScope
+        let old = SessionArchiveScope(host: current.host, directory: "/another-project")
+        state.sessions = [makeSession(id: "shown", archived: nil)]
+        state.beginBufferingSessionUpdates(in: old)
+        state.sessionUpdateBuffer?.add(makeSession(id: "shown", archived: 5))
+        state.sessionUpdateBuffer?.add(makeSession(id: "old-project-row", archived: 5))
+        state.beginBufferingSessionUpdates(in: current)
+        #expect(state.sessions.map(\.id) == ["shown"])
+        #expect(state.sessions.first?.isArchived == true)
+        state.endBufferingSessionUpdates(in: old)
+        #expect(state.sessionUpdateBuffer?.scope == current)
+    }
+
+    @Test @MainActor func batchBufferIsDroppedAfterHostChange() {
+        let state = makeIsolatedAppState(apiClient: MockAPIClient(), sseClient: MockSSEClient())
+        state.sessions = [makeSession(id: "row", archived: nil)]
+        let scope = state.sessionArchiveScope
+        state.beginBufferingSessionUpdates(in: scope)
+        state.applySessionUpdate(makeSession(id: "row", archived: 5))
+        state.hostRequestGeneration += 1
+        state.endBufferingSessionUpdates(in: scope)
+        #expect(state.sessions.first?.isArchived == false)
+        #expect(state.sessionUpdateBuffer == nil)
     }
 
     @Test @MainActor func bulkArchiveDoesNotSendAfterHostChanges() async {
@@ -2322,5 +2425,25 @@ struct AppStateFlowTests {
             thumbnailData: Data([0x01, 0x02]),
             byteSize: 3
         )
+    }
+}
+
+private actor ArchiveConcurrencyGauge {
+    private var running = 0
+    private(set) var peak = 0
+    func enter() { running += 1; peak = max(peak, running) }
+    func leave() { running -= 1 }
+}
+
+@MainActor
+private final class ArchiveChangeCounter {
+    private(set) var count = 0
+    func observe(_ read: @escaping @MainActor () -> Void) {
+        withObservationTracking { read() } onChange: { [weak self] in
+            Task { @MainActor in
+                self?.count += 1
+                self?.observe(read)
+            }
+        }
     }
 }

@@ -5,6 +5,7 @@ final class SessionArchiveSelection {
     private(set) var scope: SessionArchiveScope?
     private(set) var selected = Set<String>()
     private(set) var isRunning = false
+    private(set) var progress: (done: Int, total: Int) = (0, 0)
     private(set) var outcome: SessionArchiveOutcome?
     private(set) var successToast: SuccessToast?
     private var task: Task<Void, Never>?
@@ -44,9 +45,13 @@ final class SessionArchiveSelection {
         guard let scope, scope == state.sessionArchiveScope, state.isConnected,
               !isRunning, !plan.ids.isEmpty else { return }
         isRunning = true
+        progress = (0, plan.ids.count)
         outcome = nil
         task = Task {
-            let result = await state.archiveSessions(plan, in: scope)
+            let result = await state.archiveSessions(plan, in: scope) { [weak self] done in
+                guard let self, self.progress.done != done else { return }
+                self.progress.done = done
+            }
             isRunning = false
             task = nil
             guard scope == state.sessionArchiveScope, !Task.isCancelled else { cancel(); return }
@@ -113,7 +118,7 @@ struct SessionArchiveBar: View {
     let state: AppState
 
     var body: some View {
-        let plan = SessionArchivePlan(sessions: selection.scope == nil ? [] : state.sessions, selected: selection.selected)
+        let plan = SessionArchivePlan(sessions: selection.scope == nil || selection.isRunning ? [] : state.sessions, selected: selection.selected)
         if selection.scope == state.sessionArchiveScope || selection.outcome != nil {
             VStack(spacing: DesignSpacing.xs) {
                 if let result = selection.outcome {
@@ -129,7 +134,12 @@ struct SessionArchiveBar: View {
                 }
                 if selection.scope == state.sessionArchiveScope {
                     if selection.isRunning {
-                        ProgressView(L10n.t(.sessionsBatchArchiving))
+                        ProgressView(value: Double(selection.progress.done), total: Double(max(selection.progress.total, 1))) {
+                            Text(L10n.t(.sessionsBatchArchiving, selection.progress.done, selection.progress.total))
+                                .font(DesignTypography.meta)
+                                .monospacedDigit()
+                        }
+                        .accessibilityIdentifier("session-archive-progress")
                     } else {
                         if selection.outcome?.foundMoreChildren == true {
                             Text(L10n.t(.sessionsBatchReviewChildren))

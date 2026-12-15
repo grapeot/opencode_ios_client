@@ -35,17 +35,15 @@ extension AppState {
     func upsertSession(_ session: Session) {
         let existingIndex = sessions.firstIndex(where: { $0.id == session.id })
         if let existingIndex, sessions[existingIndex] == session { return }
+        // A real direct write is newer than anything still waiting in a batch.
+        sessionUpdateBuffer?.discard(session.id)
 
-        sessions.removeAll { $0.id == session.id }
-
-        let targetIndex: Int
-        if let existingIndex {
-            targetIndex = min(existingIndex, sessions.count)
-        } else {
-            targetIndex = 0
-        }
-
-        sessions.insert(session, at: targetIndex)
+        // One write: the row never leaves the array, so observers of the
+        // current session do not see it disappear and come back.
+        var next = sessions
+        next.removeAll { $0.id == session.id }
+        next.insert(session, at: min(existingIndex ?? 0, next.count))
+        sessions = next
     }
 
     func configure(serverURL: String, username: String? = nil, password: String? = nil) {
@@ -546,6 +544,7 @@ extension AppState {
         guard isConnected else { return }
         let snapshot = captureHostRequestSnapshot()
         let directoryKey = effectiveProjectDirectory
+        flushBufferedSessionUpdates()
         do {
             let selectedSession = currentSession
             let fetched = try await fetchSessionList(resetPaging: resetPaging)
@@ -688,6 +687,7 @@ extension AppState {
             sendError = L10n.t(.errorSessionNotFound)
             return
         }
+        flushBufferedSessionUpdates()
         do {
             let session: Session
             if let existing = sessions.first(where: { $0.id == trimmed }) {
