@@ -1834,7 +1834,8 @@ struct ChatTabView: View {
     }
 
     private func workspaceDirectory(for sessionID: String) -> String? {
-        state.sessions.first(where: { $0.id == sessionID })?.directory ?? state.currentSession?.directory
+        if let current = state.currentSession, current.id == sessionID { return current.directory }
+        return state.sessions.first(where: { $0.id == sessionID })?.directory ?? state.currentSession?.directory
     }
 
     private func openFileInChat(_ resolvedPath: String, workspaceDirectory: String? = nil) {

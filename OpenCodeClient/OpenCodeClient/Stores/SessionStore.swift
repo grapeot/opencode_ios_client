@@ -8,7 +8,12 @@ import Observation
 
 @Observable
 final class SessionStore {
-    var sessions: [Session] = []
+    var sessions: [Session] = [] {
+        didSet { refreshCurrentSession() }
+    }
+    /// The selected row, written only when it changes, so views that need just
+    /// this session are not invalidated by updates to other rows.
+    private(set) var currentSession: Session?
     var sessionStatuses: [String: SessionStatus] = [:]
 
     private static let currentSessionIDKey = "currentSessionID"
@@ -21,7 +26,13 @@ final class SessionStore {
             } else {
                 defaults.removeObject(forKey: Self.currentSessionIDKey)
             }
+            refreshCurrentSession()
         }
+    }
+
+    private func refreshCurrentSession() {
+        let next = currentSessionID.flatMap { id in sessions.first { $0.id == id } }
+        if next != currentSession { currentSession = next }
     }
 
     init(defaults: UserDefaults = .standard) {

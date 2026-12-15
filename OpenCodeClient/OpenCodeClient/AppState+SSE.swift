@@ -259,6 +259,10 @@ extension AppState {
                 let matchesProject = dir.map { session.directory == $0 } ?? isKnown
                 let shouldApply = matchesProject || isCurrent
                 if shouldApply {
+                    if sessionUpdateBuffer != nil {
+                        applySessionUpdate(session)
+                        return
+                    }
                     if sessions.first(where: { $0.id == session.id }) == session { return }
 
                     let wasUpdate = sessions.contains(where: { $0.id == session.id })

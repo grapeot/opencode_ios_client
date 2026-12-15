@@ -188,6 +188,8 @@ extension AppState {
             sendError = L10n.t(.chatSelectSessionFirst)
             return false
         }
+        // The archived check below must see a batch's buffered result.
+        flushBufferedSessionUpdates()
         let host = captureHostRequestSnapshot()
         let selection = sessionLoadingID
         let model = selectedModel.map { Message.ModelInfo(providerID: $0.providerID, modelID: $0.modelID) }
